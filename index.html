@@ -18,8 +18,8 @@ button:disabled{opacity:.5}
 #con{background:#1b1216;color:#fff}
 #view{display:block;width:100%;background:#0b0809;border-radius:12px;touch-action:none}
 #st{margin:10px 0 0;min-height:24px;font-weight:600}
-nav{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:16px 0}
-nav button{padding:8px 2px;font-size:14px}
+nav{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:16px 0}
+nav button{padding:8px 0;font-size:14px}[hidden]{display:none!important}
 [aria-pressed=true],nav [aria-selected=true]{background:var(--ink);color:var(--bg)}
 main{padding:0 16px}
 section{display:grid;gap:16px}section[hidden]{display:none}
@@ -41,7 +41,7 @@ footer{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid v
 </div></header>
 <main class="in">
 <nav role="tablist">
-<button role="tab" data-t="text">Text</button><button role="tab" data-t="mal">Malen</button><button role="tab" data-t="bild">Bild</button><button role="tab" data-t="fx">Effekt</button><button role="tab" data-t="ger">Gerät</button>
+<button role="tab" data-t="text">Text</button><button role="tab" data-t="mal">Malen</button><button role="tab" data-t="bild">Bild</button><button role="tab" data-t="fx">Effekt</button><button role="tab" data-t="aug">Augen</button><button role="tab" data-t="ger">Gerät</button>
 </nav>
 <section id="text">
 <label>Text<input type="text" id="txt" maxlength="120" value="Frohe Weihnachten 🎄"></label>
@@ -62,7 +62,15 @@ footer{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid v
 <label>Zuschnitt<select id="fit"><option value="cover">Füllen</option><option value="contain">Ganz zeigen</option></select></label>
 <small>Das Panel hat sehr wenige Pixel. Einfache, kontrastreiche Motive wirken am besten.</small>
 </section>
-<section id="fx" hidden><div class="row" id="fxs"></div></section>
+<section id="fx" hidden><div class="row" id="fxs"></div>
+<div id="lib"><b>Meine GIFs</b><div class="row" id="gifs" style="margin:8px 0"></div><small id="gm">GIFs in den Ordner „gifs“ auf GitHub laden, dann erscheinen sie hier.</small></div></section>
+<section id="aug" hidden>
+<div class="row" id="eyes"></div>
+<label>Aufteilung<select id="em"><option value="one">Beide Augen auf einem Screen</option><option value="two">Zwei Screens, je ein Auge</option><option value="L">Nur linkes Auge</option><option value="R">Nur rechtes Auge</option></select></label>
+<div class="row"><input type="color" id="ic" value="#0096ff" aria-label="Augenfarbe"><small>Augenfarbe (für Blicke mit normaler Iris)</small></div>
+<div class="row"><button id="con2">Screen 2 verbinden</button><button id="swap" hidden>Seiten tauschen</button></div>
+<small>Screen 1 ist das linke Auge, Screen 2 das rechte, von vorne gesehen.</small>
+</section>
 <section id="ger" hidden>
 <label>Helligkeit<input type="range" id="br" min="5" max="100" value="60"></label>
 <div class="row"><button data-c="on">Ein</button><button data-c="off">Aus</button><button data-c="flip">Um 180° drehen</button></div>
@@ -105,6 +113,13 @@ function makeText(){
   }else if(mv==='blink'){delay=[0,1000,800,600,450,300,180][sp];const e=blank();for(let i=0;i<W*H;i++)e.set(bg,i*3);frames=[draw(mid),e]}
   else frames=[draw(tw>W?0:mid)];
 }
+// Hilfen für Effekte: loop(Bilder, ms, (bild, t) => ...) zeichnet eine Schleife
+const mul=a=>()=>{a=a*16807%2147483647;return(a&0xffffff)/16777216};
+const lv=v=>Math.round(v*6)/6;
+const each=fn=>{for(let y=0;y<H;y++)for(let x=0;x<W;x++)fn(x,y)};
+const loop=(n,ms,fn)=>{delay=ms;for(let t=0;t<Math.floor(n);t++){const f=blank();fn(f,t);frames.push(f)}};
+const spr=(f,p,x,y,c)=>p.forEach((r,j)=>[...r].forEach((k,i)=>k==='#'&&put(f,x+i,y+j,c)));
+const glyph=(t,h)=>{const c=ctxOf(W,H);c.font=`bold ${h}px sans-serif`;c.fillStyle='#fff';const m=c.measureText(t);c.fillText(t,0,Math.round((H+m.actualBoundingBoxAscent)/2));const d=c.getImageData(0,0,W,H).data;return{w:Math.min(W,Math.ceil(m.width)),on:(x,y)=>d[(y*W+x)*4+3]>110}};
 const FX={
 Feuer(){let g=new Float32Array(W*(H+2));for(let t=0;t<100;t++){for(let x=0;x<W;x++)g[(H+1)*W+x]=g[H*W+x]=Math.random()<.6?1:.25;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)g[y*W+x]=Math.max(0,(g[(y+1)*W+x]*2+g[(y+1)*W+(x+1)%W]+g[(y+1)*W+(x+W-1)%W]+g[(y+2)*W+x])/5-.035-Math.random()*.02);
@@ -113,10 +128,33 @@ Regenbogen(){for(let t=0;t<32;t++){const f=blank();for(let y=0;y<H;y++)for(let x
 Schnee(){const s=Array.from({length:26},()=>[Math.random()*W,Math.random()*H|0,1+(Math.random()*2|0)]);for(let t=0;t<H*2;t++){const f=blank();for(const[x,y,v]of s)put(f,Math.round(x+Math.sin((t/H)*Math.PI+x))%W,(y+(v===1?t>>1:t))%H,v===1?[90,110,150]:[255,255,255]);frames.push(f)}delay=120},
 Matrix(){const s=Array.from({length:W},()=>[Math.random()*24|0,1+(Math.random()*2|0)]);for(let t=0;t<48;t++){const f=blank();s.forEach(([o,v],x)=>{for(let k=0;k<8;k++)put(f,x,(o+t*v)%24-k,k?[0,230-k*28,40]:[200,255,200])});frames.push(f)}delay=80},
 Disco(){for(let t=0;t<24;t++){const f=blank();for(let y=0;y<H;y++)for(let x=0;x<W;x++)put(f,x,y,hsv(((x>>2)*7+(y>>2)*5+t*((x>>2)%3+1))%12/12));frames.push(f)}delay=250},
-Equalizer(){for(let t=0;t<40;t++){const f=blank(),a=t/40*Math.PI*2;for(let b=0;b<W/4;b++){const h=Math.round(H*(.5+.25*Math.sin(a*(1+b%3)+b*1.7)+.22*Math.sin(a*(2+b%4)+b*.6)));for(let y=0;y<h;y++)for(let i=0;i<3;i++)put(f,b*4+i,H-1-y,y>H*.75?[255,30,30]:y>H*.5?[255,190,0]:[20,220,60])}frames.push(f)}delay=80}
+Equalizer(){for(let t=0;t<40;t++){const f=blank(),a=t/40*Math.PI*2;for(let b=0;b<W/4;b++){const h=Math.round(H*(.5+.25*Math.sin(a*(1+b%3)+b*1.7)+.22*Math.sin(a*(2+b%4)+b*.6)));for(let y=0;y<h;y++)for(let i=0;i<3;i++)put(f,b*4+i,H-1-y,y>H*.75?[255,30,30]:y>H*.5?[255,190,0]:[20,220,60])}frames.push(f)}delay=80},
+Feuerwerk(){const R=mul(7),b=Array.from({length:9},(_,i)=>({t:i*8,x:5+R()*(W-10),y:2+R()*H*.45,h:R(),n:16}));
+  loop(72,85,(f,t)=>{for(const o of b){const a=(t-o.t+72)%72;if(a<8)put(f,Math.round(o.x),Math.round(H-(H-o.y)*a/8),[255,210,140]);
+    else if(a<24){const k=a-8,v=1-k/16;for(let i=0;i<o.n;i++){const w=i/o.n*6.283,r=(1-Math.exp(-k/5))*H*(i%2?.62:.4);put(f,Math.round(o.x+Math.cos(w)*r*1.3),Math.round(o.y+Math.sin(w)*r+k*k*.014),k<2?[255,255,255]:hsv(o.h+(i%2)*.08,lv(v)))}}}})},
+'Neujahr 2027'(){FX.Feuerwerk();const bg=frames;frames=[];const m=glyph('2027',Math.round(H*.8)),x0=(W-m.w)>>1;
+  bg.forEach((g,t)=>{const f=g.map(a=>a>>1);for(let y=0;y<H;y++)for(let x=0;x<m.w;x++)if(m.on(x,y))put(f,x+x0,y,hsv(((x>>2)+(t>>1))%18/18));frames.push(f)})},
+Lichterkette(){const C=[[255,30,30],[255,180,0],[30,220,60],[40,90,255],[255,50,200]];loop(20,180,(f,t)=>{for(let r=0;r<H/8;r++)for(let x=0;x<W;x++){const y=r*8+1+Math.round(1.6*Math.abs(Math.sin(x/W*Math.PI*4)));put(f,x,y,[10,60,20]);if(x%6===3){const i=(x/6|0)+r*2,on=(i+(t>>2))%5,c=C[i%5].map(a=>on===0?a>>3:a);for(const[p,q]of[[0,1],[-1,2],[0,2],[1,2],[-1,3],[0,3],[1,3],[0,4]])put(f,x+p,y+q,c)}}})},
+Herzen(){const P=['.##.##.','#######','#######','.#####.','..###..','...#...'],s=Array.from({length:7},(_,i)=>[(i*9+2)%W,(i*11)%24,i%2+1]);
+  loop(48,90,(f,t)=>s.forEach(([x,o,v],i)=>spr(f,P,Math.round(x+1.5*Math.sin(t/48*12.566+i)),H-(o+t*v/2)%24|0,[[255,30,70],[255,90,160],[200,0,60]][i%3])))},
+Warp(){const R=mul(3),s=Array.from({length:46},()=>[R()*6.283,R()*32]);loop(32,60,(f,t)=>{for(const[a,o]of s){const k=(o+t)%32,r=k*k/1024*W*.62;for(let q=0;q<1+k/11;q++)put(f,Math.round(W/2+Math.cos(a)*(r-q)),Math.round(H/2+Math.sin(a)*(r-q)*.6),Array(3).fill(Math.round(255*lv(k/32)/(1+q))))}})},
+Plasma(){loop(40,80,(f,t)=>{const a=t/40*6.283;each((x,y)=>put(f,x,y,hsv(Math.round(24*(.5+.25*(Math.sin(x/9+a)+Math.sin(y/4-a)*.6+Math.sin((x+y)/11+a))))%24/24)))})},
+Lava(){const o=[0,1,2,3,4,5];loop(48,90,(f,t)=>{const a=t/48*6.283;each((x,y)=>{let s=0;for(const i of o){const dx=x-W*(i+.5)/6-3*Math.sin(a+i*2),dy=y-H*(.5+.42*Math.sin(a*(1+i%2)+i*1.9));s+=11/(dx*dx+dy*dy+1)}s=Math.min(1,s);put(f,x,y,s>.55?[255,170,20]:s>.38?[255,70,0]:s>.27?[190,20,40]:[40,0,50])})})},
+Polarlicht(){loop(48,110,(f,t)=>{const a=t/48*6.283;each((x,y)=>{const c=H*.4+H*.2*Math.sin(x/9+a)+H*.1*Math.sin(x/4-a*2),d=y-c,v=lv(Math.max(0,d<0?1+d/(H*.45):1-d/(H*.2))*(.65+.35*Math.sin(x/3+a*2)));put(f,x,y,[90*v*(d<-2?1.4:.2),230*v*(d<-2?.6:1),150*v+12])})})},
+Regen(){const R=mul(9),s=Array.from({length:24},()=>[R()*W|0,R()*H|0,1+(R()*2|0)]);loop(H,70,(f,t)=>{for(const[x,o,v]of s)for(let k=0;k<3;k++)put(f,x,(o+t*v-k+H*2)%H,[20,90-k*25,255-k*75])})},
+Gewitter(){const R=mul(21);const bolt=()=>{let x=8+R()*(W-16),p=[];for(let y=0;y<H;y++){x+=R()*3-1.5;p.push(Math.round(x))}return p},B=[bolt(),bolt(),bolt()];loop(48,80,(f,t)=>{const q=t%16,b=q<4&&q!==2;if(b)each((x,y)=>put(f,x,y,[25,25,60]));for(let i=0;i<20;i++)put(f,(i*13+5)%W,(i*7+t)%H,[30,60,140]);if(b)B[t>>4].forEach((x,y)=>{put(f,x,y,[255,255,255]);put(f,x+1,y,[150,150,255])})})},
+Konfetti(){const R=mul(5),s=Array.from({length:44},()=>[R()*W,R()*H|0,1+(R()*2|0),R()]);loop(H*2,90,(f,t)=>{for(const[x,o,v,c]of s)if((t+o)%5)put(f,Math.round(x+Math.sin(t/H*Math.PI+c*9))%W,(o+(v===1?t>>1:t))%H,hsv(Math.round(c*12)/12))})},
+Aquarium(){const A=['#...###.','##.#####','########','##.#####','#...###.'],B=A.map(r=>[...r].reverse().join('')),n=W+16;loop(n/2,90,(f,t)=>{each((x,y)=>put(f,x,y,[0,y*30/H,45+(H-y)*50/H].map(Math.round)));for(let x=2;x<W;x+=9)for(let k=0;k<5;k++)put(f,x+Math.round(Math.sin(k+t/n*25.13)),H-1-k,[0,130,50]);
+  [[0,1,[255,130,0],1],[30,8,[255,220,0],1],[50,5,[255,60,120],0]].forEach(([o,y,c,r])=>{const x=r?(o+t*2)%n-8:n-9-(o+t*2)%n;spr(f,r?A:B,x,y,c);put(f,x+(r?6:1),y+1,[0,0,0])});for(let i=0;i<4;i++)put(f,12+i*15,H-1-(t+i*5)%H,[120,190,255])})},
+Augen(){loop(60,90,(f,t)=>{const p=t<12?0:t<28?-3:t<44?3:0,bl=[20,52].map(b=>Math.abs(t-b)),k=Math.min(...bl),o=k===0?.1:k===1?.5:1;for(const cx of[W*.3,W*.7])each((x,y)=>{const dx=x-cx+.5,dy=(y-H/2+.5)/o;if(dx*dx/1.5+dy*dy<H*H*.2){const q=dx-p;put(f,x,y,q*q+dy*dy<3.2?[0,0,0]:q*q+dy*dy<13?[0,150,255]:[255,255,255])}})})},
+Smileys(){const m=[[255,205,0],[255,90,150],[60,210,255],[120,230,60]],r=H/2-.5,n=Math.ceil(W/H);loop(32,120,(f,t)=>{for(let i=0;i<n;i++){const cx=(i+.5)*W/n-.5,cy=H/2-.5+(((t>>2)+i)%2),wink=(t>>3)%n===i;each((x,y)=>{const dx=(x-cx)/r,dy=(y-cy)/r,d=dx*dx+dy*dy;if(d<.8){const eye=wink&&dx>0?Math.abs(dy+.2)<.08&&dx>.15&&dx<.5:Math.abs(Math.abs(dx)-.33)<.1&&dy>-.45&&dy<-.08,mo=dy>.1&&d>.2&&d<.42;put(f,x,y,eye||mo?[30,10,0]:m[i%4])}})}})},
+Blaulicht(){loop(12,90,(f,t)=>each((x,y)=>{const l=x<W/2,on=t<6?l&&t%2===0:!l&&t%2===0;put(f,x,y,on?(l?[0,40,255]:[255,0,20]):l?[0,0,30]:[30,0,0])}))},
+Lauflicht(){const n=2*(W+H)-4,at=i=>i<W?[i,0]:i<W+H-1?[W-1,i-W+1]:i<2*W+H-2?[2*W+H-3-i,H-1]:[0,n-i];loop(n/4,40,(f,t)=>{for(let i=0;i<n;i++){const k=(i-t*4+n)%(n/2|0),v=lv(Math.max(0,1-(n/2-k)/26));if(v)put(f,...at(i),hsv(Math.round(i/n*20)/20,v))}})},
+Pfeile(){loop(16,70,(f,t)=>each((x,y)=>{const k=(x+Math.abs(y-H/2+.5)-t+64)%16;if(k<6)put(f,x,y,k<3?[255,150,0]:[255,60,0])}))},
+Life(){const R=mul(12);let g=Array.from({length:W*H},()=>R()<.33?1:0);loop(90,140,(f,t)=>{g.forEach((a,i)=>a&&put(f,i%W,i/W|0,a===1?[255,255,255]:a<5?[0,220,160]:[0,90,200]));g=g.map((a,i)=>{const x=i%W,y=i/W|0;let n=0;for(let p=-1;p<2;p++)for(let q=-1;q<2;q++)if(p||q)n+=g[(y+p+H)%H*W+(x+q+W)%W]>0;return n===3||(a&&n===2)?a+1:0})})}
 };
-async function loadPic(){
-  const file=$('file').files[0];if(!file)return;pic={src:[],delay:100};
+async function loadPic(file){
+  if(!file)return;pic={src:[],delay:100};
   if(file.type==='image/gif'&&window.ImageDecoder){
     const dec=new ImageDecoder({data:await file.arrayBuffer(),type:file.type});await dec.tracks.ready;await dec.completed;
     const n=dec.tracks.selectedTrack.frameCount,st=Math.ceil(n/80);let dur=0;
@@ -131,18 +169,60 @@ function makePic(){
     const d=c.getImageData(0,0,W,H).data,f=blank();for(let i=0;i<W*H;i++)f.set(d.subarray(i*4,i*4+3),i*3);return f});
 }
 function build(){
-  if(tab==='text')makeText();else if(tab==='mal')frames=[art];else if(tab==='bild')makePic();else if(tab==='fx'){frames=[];FX[fx]()}
+  if(tab==='text')makeText();else if(tab==='mal')frames=[art];else if(tab==='bild')makePic();else if(tab==='aug')makeEyes();else if(tab==='fx'){if(FX[fx]){frames=[];FX[fx]()}else makePic()}
   tick0=performance.now();
+}
+
+
+/* ---------- Augen ---------- */
+// EYE[name](u, y, t, g): u = Abstand zur Mitte (positiv = nach außen), x = echte Richtung, liefert Farbe oder null
+const EN=64,ball=[225,225,225];
+const gaze=t=>t<14?0:t<27?-1:t<34?0:t<47?1:0;
+const shut=t=>{const k=Math.min(Math.abs(t-30),Math.abs(t-57));return k===0?.07:k===1?.5:1};
+const heart=(x,y,s)=>{x/=s;y=-y/s+.15;const a=x*x+y*y-1;return a*a*a-x*x*y*y*y<0};
+function std(p,o={}){ // normales Auge mit Augapfel, Iris, Pupille, Glanzpunkt
+  const{x,y,t,rx,side}=p,op=o.open??shut(t),dy=y/op;if(x*x/(rx*rx)+dy*dy/(p.ry*p.ry)>1)return null;
+  const dx=x-(o.look??gaze(t))*rx*.42,r=Math.hypot(dx,y),R=o.R||6.2,P=o.P||2.9;
+  if(op<.2)return p.iris.map(a=>a>>1);
+  if(Math.hypot(dx+1.5,y+1.7)<1.1)return[255,255,255];
+  if(r<P)return[0,0,0];if(r<R)return r>R-1.2?p.iris.map(a=>a>>1):p.iris;return o.white||ball}
+const EYE={
+Normal:p=>std(p),
+Böse:p=>{const l=p.y+1.5+p.u*7/p.rx;if(l<0)return l>-1.8&&Math.abs(p.u)<p.rx*.95?[255,30,0]:null;return std({...p,iris:[255,40,0]},{white:[255,190,60],open:p.t===30?.07:1})},
+Müde:p=>{const d=.5+4*(.5-.5*Math.cos(p.t/EN*6.283));const c=std(p,{open:1,look:0});return c&&p.y<d-1.5?(p.y>d-3?[60,30,90]:[120,75,150]):c},
+Verliebt:p=>{const b=p.t%16,s=5.3+(b<3?b*.45:b<6?(6-b)*.45:0);return heart(p.x,p.y,s)?(Math.hypot(p.x+3,p.y+3)<1.5?[255,200,220]:[255,20,80]):null},
+Zwinkern:p=>{if(p.side>0&&p.t>24&&p.t<44){const c=-3+p.x*p.x/(p.rx*p.rx)*7;return Math.abs(p.x)<p.rx*.85&&Math.abs(p.y-c)<1.3?ball:null}return std(p,{look:0,open:1})},
+Überrascht:p=>{const k=p.t<20?0:p.t<26?(p.t-20)/6:p.t<50?1:Math.max(0,(56-p.t)/6);return std({...p,rx:p.rx*(1-.35*k)},{look:0,open:1,P:3.4-2.2*k,R:6.2-1.7*k})},
+Schlange:p=>{const op=shut(p.t);if(p.x*p.x/(p.rx*p.rx)+(p.y/op)**2/(p.ry*p.ry)>1)return null;const dx=p.x-gaze(p.t)*p.rx*.4,w=1.2+1.6*(.5+.5*Math.sin(p.t/EN*12.566));if(Math.abs(dx)<w*(1-p.y*p.y/70))return[0,0,0];const r=Math.abs(dx)/p.rx;return r<.25?[230,255,0]:r<.6?[120,220,0]:[20,120,20]},
+Feuer:p=>{const a=p.t/EN*6.283,f=2.2*Math.sin(p.x*.7+a*4)+1.6*Math.sin(p.x*1.3-a*7);const e=p.x*p.x/(p.rx*p.rx)+(p.y<0?(p.y/(p.ry-1.5+f*.6))**2:(p.y/p.ry)**2);if(e>1)return null;const dx=p.x-gaze(p.t)*p.rx*.3;if(Math.abs(dx)<1.6*(1-p.y*p.y/64)+.3)return[0,0,0];return e<.25?[255,230,90]:e<.5?[255,150,0]:e<.78?[255,60,0]:[150,10,0]},
+Scanner:p=>{const h=p.w/2-2,s=p.t%32,d=s<16?1:-1,c=(s<16?-1+s/7.5:1-(s-16)/7.5)*h,k=(c-p.u)*d;if(Math.abs(p.y)>3)return Math.abs(p.y)<4.1&&Math.abs(p.x)<h+1?[45,0,0]:null;if(Math.abs(p.x)>h+1)return null;return k>=-2&&k<3?[255,60,40]:k>=3&&k<18?[Math.round((18-k)/3)*40,0,0]:[25,0,0]},
+Totenkopf:p=>{const j=p.t%16<8?0:1,g=[255,Math.round(4*(.5+.5*Math.sin(p.t/EN*25.13)))*30,0],a=Math.abs(p.x),y=p.y;
+  if(Math.hypot(a-3.3,y+1)<2.3)return Math.hypot(a-3.3,y+1)<1.3?g:[0,0,0];if(a<1&&y>1.4&&y<3)return[0,0,0];
+  if(a*a/52+(y+2)**2/32<1&&y<4)return ball;if(y>=4+j&&y<7.6&&a<4.2)return Math.floor(a)%2&&y<6+j?[0,0,0]:ball;return null},
+Hypnose:p=>{const r=Math.hypot(p.x,p.y);if(p.x*p.x/(p.rx*p.rx)+p.y*p.y/(p.ry*p.ry)>1)return null;const v=(r/5-p.t/16+Math.atan2(p.y,p.u)/6.283+20)%1;return v<.5?p.iris:[15,0,30]},
+Weinen:p=>{const q=p.t%32,ty=-1+q*.32,tx=p.rx*.5;if(p.y>2&&Math.hypot(p.u-tx,(p.y-ty)*(p.y<ty?.6:1))<1.9)return[40,150,255];const c=std(p,{look:0,open:1});return c&&p.y<-3.5+p.u*3/p.rx?null:c},
+Zielkreuz:p=>{const s=6.5-1.2*Math.sin(p.t/EN*25.13),x=p.x-gaze(p.t)*p.rx*.5,r=Math.hypot(x,p.y);if(r<1.3)return[255,255,255];if(Math.abs(r-s)<.8||(r>2.5&&r<8&&(Math.abs(x)<.7||Math.abs(p.y)<.7)))return[255,0,0];return Math.abs(p.x)<p.rx&&((Math.floor(p.x)+100)%6===0&&Math.abs(p.y)>6.5)?[90,0,0]:null}
+};
+function eye(side,w){
+  const fs=[],iris=hex($('ic').value),sc=16/H,mx=w/2-.5,my=H/2-.5;
+  for(let t=0;t<EN;t++){const f=new Uint8Array(w*H*3);for(let y=0;y<H;y++)for(let x=0;x<w;x++){const X=(x-mx)*sc;
+    const c=EYE[look]({x:X,u:X*side,y:(y-my)*sc,t,side,w:w*sc,rx:w*sc*.41,ry:7.7,iris});if(c)f.set(c,(y*w+x)*3)}fs.push(f)}
+  return fs}
+let look='Normal',right=null;
+function makeEyes(){
+  const m=$('em').value;delay=90;right=null;
+  if(m==='one'){const h=W>>1,l=eye(-1,h),r=eye(1,h);frames=l.map((a,t)=>{const f=blank();for(let y=0;y<H;y++){f.set(a.subarray(y*h*3,(y+1)*h*3),y*W*3);f.set(r[t].subarray(y*h*3,(y+1)*h*3),(y*W+h)*3)}return f})}
+  else if(m==='R')frames=eye(1,W);else{frames=eye(-1,W);if(m==='two')right=eye(1,W)}
 }
 
 /* ---------- Vorschau ---------- */
 let tick0=0,shown;
 const v=$('view'),vc=v.getContext('2d'),S=14;
+const panel=(f,ox)=>{for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*3,o=f[i]+f[i+1]+f[i+2]>24;vc.fillStyle=o?`rgb(${f[i]},${f[i+1]},${f[i+2]})`:'#231c1f';vc.beginPath();vc.arc((x+ox)*S+S/2,y*S+S/2,S*.4,0,7);vc.fill()}};
 function paint(now){
-  const f=frames[Math.floor((now-tick0)/delay)%frames.length]||frames[0];
-  if(f&&(f!==shown||tab==='mal')){shown=f;if(v.width!==W*S||v.height!==H*S){v.width=W*S;v.height=H*S}
-    vc.fillStyle='#0b0809';vc.fillRect(0,0,v.width,v.height);
-    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*3,o=f[i]+f[i+1]+f[i+2]>24;vc.fillStyle=o?`rgb(${f[i]},${f[i+1]},${f[i+2]})`:'#231c1f';vc.beginPath();vc.arc(x*S+S/2,y*S+S/2,S*.4,0,7);vc.fill()}}
+  const n=Math.floor((now-tick0)/delay)%frames.length,f=frames[n]||frames[0],duo=tab==='aug'&&right;
+  if(f&&(f!==shown||tab==='mal')){shown=f;const w=(duo?W*2+4:W)*S;if(v.width!==w||v.height!==H*S){v.width=w;v.height=H*S}
+    vc.fillStyle='#0b0809';vc.fillRect(0,0,v.width,v.height);panel(f,0);if(duo){vc.fillStyle='#ff4f7b';vc.fillRect(W*S,0,4*S,H*S);panel(right[n]||right[0],W+4)}}
   requestAnimationFrame(paint)}
 
 /* ---------- PNG und GIF ---------- */
@@ -182,65 +262,99 @@ function gif(fs,ms){
 
 /* ---------- Bluetooth (iPixel-Color-Protokoll) ---------- */
 const SIZES={128:[64,64],129:[32,32],130:[32,16],131:[64,16],132:[96,16],133:[64,20],134:[128,32],135:[144,16],136:[192,16],137:[48,24],138:[64,32],139:[96,32]};
-let dev,wr,waits=[],busy=false;
-const online=()=>!!dev?.gatt.connected&&!!wr;
-const wait=(test,ms)=>new Promise((ok,no)=>{const w={test,ok};waits.push(w);setTimeout(()=>{waits=waits.filter(x=>x!==w);no(Error('Keine Antwort vom Screen'))},ms)});
-const onData=e=>{const d=new Uint8Array(e.target.value.buffer,e.target.value.byteOffset,e.target.value.byteLength);const w=waits.find(w=>w.test(d));if(w){waits=waits.filter(x=>x!==w);w.ok(d)}};
-async function write(b,prog){b=Uint8Array.from(b);for(let i=0;i<b.length;i+=244){await wr.writeValueWithResponse(b.slice(i,i+244));prog?.(Math.min(b.length,i+244))}}
-async function connect(){
+let links=[null,null],busy=false; // links[0] = Screen 1 (links), links[1] = Screen 2 (rechts)
+const live=()=>links.filter(l=>l?.dev.gatt.connected&&l.wr), online=()=>live().length>0;
+function status(){$('con').textContent=links[0]?'Trennen':'Verbinden';$('con2').textContent=links[1]?'Screen 2 trennen':'Screen 2 verbinden';$('swap').hidden=live().length<2}
+const wait=(l,test,ms)=>new Promise((ok,no)=>{const w={test,ok};l.waits.push(w);setTimeout(()=>{l.waits=l.waits.filter(x=>x!==w);no(Error('Keine Antwort vom Screen'))},ms)});
+async function write(l,b,prog,gate){b=Uint8Array.from(b);for(let i=0;i<b.length;i+=244){if(gate&&i+244>=b.length)await gate();await l.wr.writeValueWithResponse(b.slice(i,i+244));prog?.(Math.min(b.length,i+244))}}
+const all=async b=>{for(const l of live())await write(l,b)};
+async function connect(slot=0){
   if(!navigator.bluetooth){say(isSecureContext?'Dieser Browser kann kein Bluetooth. Bitte Chrome auf Android oder PC nehmen.':'Bitte über eine https-Adresse öffnen, sonst sperrt der Browser Bluetooth.');return}
-  if(online()){dev.gatt.disconnect();return}
-  say('Screen auswählen …');
-  dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'LED_BLE'}],optionalServices:[0x00fa]});
-  dev.ongattserverdisconnected=()=>{wr=null;$('con').textContent='Verbinden';say('Verbindung getrennt')};
+  if(links[slot]){links[slot].dev.gatt.disconnect();links[slot]=null;status();say(`Screen ${slot+1} getrennt`);return}
+  say(`Screen ${slot+1} auswählen …`);
+  const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'LED_BLE'}],optionalServices:[0x00fa]});
+  if(links.some(l=>l&&l.dev.id===dev.id)){say('Dieser Screen ist schon verbunden. Bitte den anderen wählen.');return}
+  const l={dev,wr:null,waits:[]};
+  dev.ongattserverdisconnected=()=>{const i=links.indexOf(l);if(i>=0){links[i]=null;status();say(`Verbindung zu Screen ${i+1} getrennt`)}};
   say('Verbinde …');
-  const s=await(await dev.gatt.connect()).getPrimaryService(0x00fa),n=await s.getCharacteristic(0xfa03),w=await s.getCharacteristic(0xfa02);
-  n.addEventListener('characteristicvaluechanged',onData);await n.startNotifications();wr=w;
-  const t=new Date(),info=wait(d=>d.length>4&&d[2]===1&&d[3]===128,3000).catch(()=>null);
-  await write([8,0,1,128,t.getHours(),t.getMinutes(),t.getSeconds(),0]);
-  const i=await info,z=i&&SIZES[i[4]];
-  if(z&&(z[0]!==W||z[1]!==H)){[W,H]=z;art=blank();hist=[];build()}
-  await write([4,0,5,128]);await sleep(200);
-  $('con').textContent='Trennen';say(`Verbunden, ${W} × ${H} Pixel`+(z?'':' (Größe angenommen)'));
+  try{
+    const s=await(await dev.gatt.connect()).getPrimaryService(0x00fa),n=await s.getCharacteristic(0xfa03);l.wr=await s.getCharacteristic(0xfa02);
+    n.oncharacteristicvaluechanged=e=>{const v=e.target.value,d=new Uint8Array(v.buffer,v.byteOffset,v.byteLength),w=l.waits.find(w=>w.test(d));if(w){l.waits=l.waits.filter(x=>x!==w);w.ok(d)}};
+    await n.startNotifications();
+    const t=new Date(),info=wait(l,d=>d.length>4&&d[2]===1&&d[3]===128,3000).catch(()=>null);
+    await write(l,[8,0,1,128,t.getHours(),t.getMinutes(),t.getSeconds(),0]);
+    const i=await info,z=i&&SIZES[i[4]];
+    if(z&&(z[0]!==W||z[1]!==H)){if(online())throw Error('Die beiden Screens haben verschiedene Größen');[W,H]=z;art=blank();hist=[];build()}
+    await write(l,[4,0,5,128]);await sleep(200);
+    links[slot]=l;status();
+    if(live().length===2){$('em').value='two';if(tab==='aug')build()}
+    say(live().length===2?'Beide Screens verbunden':`Screen ${slot+1} verbunden, ${W} × ${H} Pixel`+(z?'':' (Größe angenommen)'));
+  }catch(e){l.wr=null;dev.gatt.disconnect();throw e}
 }
-async function upload(data,isGif,slot){
+async function upload(l,data,isGif,slot,prog,gate){
   const kind=isGif?3:2,N=12288;
   for(let p=0;p<data.length;p+=N){
     const part=data.subarray(p,p+N),last=p+N>=data.length;
-    const ack=wait(d=>d[0]===5&&d[2]===kind&&d.length>4,12000+part.length);ack.catch(()=>{});
-    await write(cat(le(part.length+15,2),[kind,0,p?2:0],le(data.length,4),le(crc(data),4),[isGif?2:0,slot],part),n=>say(`Sende … ${Math.min(100,Math.round((p+n)/data.length*100))} %`));
+    const ack=wait(l,d=>d[0]===5&&d[2]===kind&&d.length>4,(last&&gate?70000:12000)+part.length);ack.catch(()=>{});
+    await write(l,cat(le(part.length+15,2),[kind,0,p?2:0],le(data.length,4),le(crc(data),4),[isGif?2:0,slot],part),n=>prog(Math.min(1,(p+n)/data.length)),last?gate:null);
     const a=await ack;if(last&&a[4]===0)throw Error('Übertragung fehlerhaft, bitte nochmal senden');
   }
 }
 async function send(){
-  const keep=$('keep').checked,fs=frames,ms=delay;
-  if(fs.length===1&&!keep)await upload(await png(fs[0]),false,0);
-  else{const g=gif(fs.length===1?[fs[0],fs[0]]:fs,ms);
-    if(keep){await write([7,0,8,128,1,0,1]);await sleep(400)}
-    await upload(g,true,keep?1:0)}
-  say(keep?'Gespeichert und angezeigt':'Wird angezeigt');
+  const keep=$('keep').checked,ms=delay,two=tab==='aug'&&right,jobs=[];
+  if(two){if(links[0])jobs.push([links[0],frames]);if(links[1])jobs.push([links[1],right])}
+  else for(const l of live())jobs.push([l,frames]);
+  // Startschuss: das letzte Datenpaket geht erst raus, wenn beide Screens so weit sind
+  let open,left=jobs.length;const go=new Promise(r=>open=r),done=jobs.map(()=>0);
+  const res=await Promise.allSettled(jobs.map(async([l,fs],i)=>{
+    let here=false;const arrive=()=>{if(!here){here=true;if(--left===0)open()}},gate=jobs.length>1?()=>{arrive();return go}:null;
+    const prog=v=>{done[i]=v;say(`Sende … ${Math.round(done.reduce((a,b)=>a+b)/jobs.length*100)} %`)};
+    try{
+      if(fs.length===1&&!keep)await upload(l,await png(fs[0]),false,0,prog,gate);
+      else{const g=gif(fs.length===1?[fs[0],fs[0]]:fs,ms);if(keep){await write(l,[7,0,8,128,1,0,1]);await sleep(400)}await upload(l,g,true,keep?1:0,prog,gate)}
+    }finally{arrive()}}));
+  const bad=res.findIndex(r=>r.status==='rejected');
+  if(bad>=0){if(jobs.length>1)throw Error(`Screen ${links.indexOf(jobs[bad][0])+1||'?'}: ${res[bad].reason.message}`);throw res[bad].reason}
+  say(two&&jobs.length===1?`Nur Screen ${links[0]?1:2} ist verbunden, ein Auge gesendet`:keep?'Gespeichert und angezeigt':'Wird angezeigt');
 }
-const run=fn=>async()=>{if(busy)return;busy=true;$('send').disabled=true;
-  try{if(fn!==connect&&!online()){await connect();if(!online())return}await fn()}
+const run=(fn,need=true)=>async()=>{if(busy)return;busy=true;$('send').disabled=true;
+  try{if(need&&!online()){await connect(0);if(!online())return}await fn()}
   catch(e){say(e.name==='NotFoundError'?'Kein Screen ausgewählt':e.name==='NetworkError'?'Verbindung fehlgeschlagen. Ist die iPixel-App geschlossen?':'Fehler: '+e.message)}
   finally{busy=false;$('send').disabled=false}};
-$('con').onclick=run(connect);$('send').onclick=run(send);
-const CMD={on:()=>write([5,0,7,1,1]),off:()=>write([5,0,7,1,0]),flip:()=>{flipped=!flipped;return write([5,0,6,128,flipped?2:0])},
-  clock:()=>{const t=new Date();return write([11,0,6,1,+$('cs').value,1,1,t.getFullYear()%100,t.getMonth()+1,t.getDate(),(t.getDay()+6)%7+1])}};
+$('con').onclick=run(()=>connect(0),false);$('con2').onclick=run(()=>connect(1),false);$('send').onclick=run(send);
+$('swap').onclick=run(async()=>{links.reverse();await send()});
+const CMD={on:()=>all([5,0,7,1,1]),off:()=>all([5,0,7,1,0]),flip:()=>{flipped=!flipped;return all([5,0,6,128,flipped?2:0])},
+  clock:()=>{const t=new Date();return all([11,0,6,1,+$('cs').value,1,1,t.getFullYear()%100,t.getMonth()+1,t.getDate(),(t.getDay()+6)%7+1])}};
 document.querySelectorAll('[data-c]').forEach(b=>b.onclick=run(async()=>{await CMD[b.dataset.c]();say('Erledigt')}));
-$('br').onchange=run(async()=>{await write([5,0,4,128,+$('br').value]);say(`Helligkeit ${$('br').value} %`)});
+$('br').onchange=run(async()=>{await all([5,0,4,128,+$('br').value]);say(`Helligkeit ${$('br').value} %`)});
 
 /* ---------- Bedienung ---------- */
 $('cs').innerHTML=Array.from({length:9},(_,i)=>`<option value="${i}">Stil ${i+1}</option>`).join('');
 $('fxs').innerHTML=Object.keys(FX).map(k=>`<button data-f="${k}" aria-pressed="${k===fx}">${k}</button>`).join('');
-$('fxs').onclick=e=>{const f=e.target.dataset.f;if(!f)return;fx=f;for(const b of $('fxs').children)b.setAttribute('aria-pressed',b===e.target);build()};
+$('fxs').onclick=e=>{const f=e.target.dataset.f;if(!f)return;mark(f);build()};
+$('eyes').innerHTML=Object.keys(EYE).map(k=>`<button data-e="${k}" aria-pressed="${k===look}">${k}</button>`).join('');
+$('eyes').onclick=e=>{const k=e.target.dataset.e;if(!k)return;look=k;for(const b of $('eyes').children)b.setAttribute('aria-pressed',b===e.target);build()};
+$('em').onchange=$('ic').oninput=build;
+const mark=k=>{fx=k;document.querySelectorAll('[data-f],[data-g]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.f||b.dataset.g)===k))};
+let libDone=false;
+async function loadLib(){
+  if(libDone||!location.hostname.endsWith('.github.io'))return;libDone=true;
+  try{const r=await fetch(`https://api.github.com/repos/${location.hostname.split('.')[0]}/${location.pathname.split('/')[1]}/contents/gifs`);
+    if(!r.ok){if(r.status!==404)throw 0;return}
+    const l=(await r.json()).filter(x=>/\.(gif|png|jpe?g|webp)$/i.test(x.name));
+    for(const x of l){const b=document.createElement('button');b.textContent=x.name.replace(/\.\w+$/,'').replace(/[_-]+/g,' ');b.dataset.g='gif:'+x.name;b.setAttribute('aria-pressed','false');
+      b.onclick=async()=>{try{say('Lade '+b.textContent+' …');const q=await fetch('gifs/'+encodeURIComponent(x.name));if(!q.ok)throw 0;const d=await q.blob();
+        await loadPic(new File([d],x.name,{type:/\.gif$/i.test(x.name)?'image/gif':d.type}));mark(b.dataset.g);build();say(online()?'Bereit zum Senden':'Nicht verbunden')}catch{say('Noch nicht verfügbar, in 1–2 Minuten neu laden')}};
+      $('gifs').append(b)}
+  }catch{libDone=false;$('gm').textContent='Die GIF-Liste ist gerade nicht erreichbar.'}
+}
 function show(t){tab=t;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
-  document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==t);const g=t==='ger';$('kl').hidden=g;$('kl').style.display=g?'none':'';$('send').parentNode.parentNode.hidden=g;if(!g)build()}
+  document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==t);const g=t==='ger';$('kl').hidden=g;$('kl').style.display=g?'none':'';$('send').parentNode.parentNode.hidden=g;if(!g)build();if(t==='fx')loadLib()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
 const saved=['txt','cm','font','tc','tb','mv','sp'];
 try{const o=JSON.parse(localStorage.funscreen||'{}');for(const k of saved)if(k in o)$(k).value=o[k]}catch{}
 for(const k of saved)$(k).oninput=()=>{build();try{localStorage.funscreen=JSON.stringify(Object.fromEntries(saved.map(k=>[k,$(k).value])))}catch{}};
-$('file').onchange=async()=>{try{await loadPic();build()}catch{say('Dieses Bild lässt sich nicht öffnen')}};$('fit').onchange=build;
+$('file').onchange=async()=>{try{await loadPic($('file').files[0]);build()}catch{say('Dieses Bild lässt sich nicht öffnen')}};$('fit').onchange=build;
 let era=false,lastP=null;const mode=e=>{era=e;$('pen').setAttribute('aria-pressed',!e);$('era').setAttribute('aria-pressed',e)};
 $('pen').onclick=()=>mode(false);$('era').onclick=()=>mode(true);$('pc').oninput=()=>mode(false);
 $('undo').onclick=()=>{if(hist.length){art=hist.pop();build()}};$('clr').onclick=()=>{hist.push(art);art=blank();build()};
