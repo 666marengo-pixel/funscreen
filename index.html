@@ -18,7 +18,7 @@ button:disabled{opacity:.5}
 #con{background:#1b1216;color:#fff}
 #view{display:block;width:100%;background:#0b0809;border-radius:12px;touch-action:none}
 #st{margin:10px 0 0;min-height:24px;font-weight:600}
-nav{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:16px 0}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:16px 0}
 nav button{padding:8px 0;font-size:14px}[hidden]{display:none!important}
 [aria-pressed=true],nav [aria-selected=true]{background:var(--ink);color:var(--bg)}
 main{padding:0 16px}
@@ -41,7 +41,7 @@ footer{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid v
 </div></header>
 <main class="in">
 <nav role="tablist">
-<button role="tab" data-t="text">Text</button><button role="tab" data-t="mal">Malen</button><button role="tab" data-t="bild">Bild</button><button role="tab" data-t="fx">Effekt</button><button role="tab" data-t="aug">Augen</button><button role="tab" data-t="ger">Gerät</button>
+<button role="tab" data-t="text">Text</button><button role="tab" data-t="mic">Sprechen</button><button role="tab" data-t="mal">Malen</button><button role="tab" data-t="bild">Bild</button><button role="tab" data-t="fx">Effekt</button><button role="tab" data-t="aug">Augen</button><button role="tab" data-t="ger">Gerät</button>
 </nav>
 <section id="text">
 <label>Text<input type="text" id="txt" maxlength="120" value="Frohe Weihnachten 🎄"></label>
@@ -52,6 +52,21 @@ footer{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid v
 <div class="row"><input type="color" id="tc" value="#ffd21f" aria-label="Textfarbe"><input type="color" id="tb" value="#000000" aria-label="Hintergrundfarbe"><small>Schrift und Hintergrund</small></div>
 <label>Bewegung<select id="mv"><option value="auto">Läuft nur, wenn zu lang</option><option value="scroll">Laufschrift</option><option value="blink">Blinken</option><option value="still">Steht still</option></select></label>
 <label>Tempo<input type="range" id="sp" min="1" max="6" value="4"></label>
+</section>
+<section id="mic" hidden>
+<button id="talk" aria-pressed="false" style="min-height:56px;font-size:18px">Sprechen starten</button>
+<p id="mtxt" style="margin:0;font-size:20px;min-height:30px" aria-live="polite"></p>
+<label class="ck"><input type="checkbox" id="mauto" checked><span>Nach jedem Satz automatisch senden</span></label>
+<div class="two">
+<label>Anzeige<select id="ma"><option value="word">Wort für Wort (schnell)</option><option value="scroll">Laufschrift</option></select></label>
+<label>Sprache<select id="mlang"><option value="de-AT">Deutsch (AT)</option><option value="de-DE">Deutsch (DE)</option><option value="en-US">Englisch</option></select></label>
+</div>
+<label>Tempo der Wörter<input type="range" id="mt" min="1" max="5" value="3"></label>
+<label>Mikrofon<select id="mdev"><option value="">Automatisch (Handy entscheidet)</option></select></label>
+<div class="row"><button id="mtest">Mikrofon testen</button><button id="mclr">Screen leeren</button></div>
+<meter id="lvl" min="0" max="100" value="0" style="width:100%;height:20px" aria-label="Pegel"></meter>
+<small id="mname"></small>
+<small>Farbe und Schrift kommen vom Tab Text. Chrome schickt den Ton zur Erkennung normalerweise an Google.</small>
 </section>
 <section id="mal" hidden>
 <p style="margin:0">Mal direkt oben auf den Screen.</p>
@@ -95,19 +110,19 @@ const hsv=(h,v=1)=>[5,3,1].map(n=>{const k=(n+h*6)%6;return Math.round(255*v*(1-
 const put=(f,x,y,c)=>{if(x>=0&&y>=0&&x<W&&y<H)f.set(c,(y*W+x)*3)};
 const ctxOf=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d',{willReadFrequently:true})};
 
-function makeText(){
-  const t=$('txt').value||' ',scale=H/16,font=$('font').value.replace(/(\d+)px/,(_,n)=>Math.round(n*scale)+'px');
+function makeText(t=$('txt').value||' ',mv=$('mv').value,max=260,fs=1){
+  const scale=H/16*fs,font=$('font').value.replace(/(\d+)px/,(_,n)=>Math.round(n*scale)+'px');
   let c=ctxOf(8,8);c.font=font;
   const tw=Math.max(1,Math.ceil(c.measureText(t).width)+1);
   c=ctxOf(tw,H);c.font=font;c.textBaseline='alphabetic';c.fillStyle=$('tc').value;
   const m=c.measureText('ÄHgj');c.fillText(t,0,Math.round((H+m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2));
-  const d=c.getImageData(0,0,tw,H).data,bg=hex($('tb').value),rain=$('cm').value==='rain',mv=$('mv').value;
+  const d=c.getImageData(0,0,tw,H).data,bg=hex($('tb').value),rain=$('cm').value==='rain';
   const draw=off=>{const f=blank();for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const s=x-off,i=(y*tw+s)*4,on=s>=0&&s<tw&&d[i+3]>105;
     put(f,x,y,on?(rain?hsv(Math.floor(s/3)%24/24):[d[i],d[i+1],d[i+2]]):bg)}return f};
   const mid=Math.floor((W-tw)/2),sp=+$('sp').value;
   if(mv==='scroll'||(mv==='auto'&&tw>W)){
-    const n=tw+W,step=Math.max(1,Math.ceil(n/260));
+    const n=tw+W,step=Math.max(1,Math.ceil(n/max));
     delay=[0,120,90,70,50,40,30][sp]*step;frames=[];
     for(let o=W;o>-tw;o-=step)frames.push(draw(o));
   }else if(mv==='blink'){delay=[0,1000,800,600,450,300,180][sp];const e=blank();for(let i=0;i<W*H;i++)e.set(bg,i*3);frames=[draw(mid),e]}
@@ -169,7 +184,7 @@ function makePic(){
     const d=c.getImageData(0,0,W,H).data,f=blank();for(let i=0;i<W*H;i++)f.set(d.subarray(i*4,i*4+3),i*3);return f});
 }
 function build(){
-  if(tab==='text')makeText();else if(tab==='mal')frames=[art];else if(tab==='bild')makePic();else if(tab==='aug')makeEyes();else if(tab==='fx'){if(FX[fx]){frames=[];FX[fx]()}else makePic()}
+  if(tab==='text')makeText();else if(tab==='mic')makeSpeech();else if(tab==='mal')frames=[art];else if(tab==='bild')makePic();else if(tab==='aug')makeEyes();else if(tab==='fx'){if(FX[fx]){frames=[];FX[fx]()}else makePic()}
   tick0=performance.now();
 }
 
@@ -301,7 +316,7 @@ async function upload(l,data,isGif,slot,prog,gate){
   }
 }
 async function send(){
-  const keep=$('keep').checked,ms=delay,two=tab==='aug'&&right,jobs=[];
+  const keep=$('keep').checked&&tab!=='mic',ms=delay,two=tab==='aug'&&right,jobs=[];
   if(two){if(links[0])jobs.push([links[0],frames]);if(links[1])jobs.push([links[1],right])}
   else for(const l of live())jobs.push([l,frames]);
   // Startschuss: das letzte Datenpaket geht erst raus, wenn beide Screens so weit sind
@@ -328,6 +343,66 @@ const CMD={on:()=>all([5,0,7,1,1]),off:()=>all([5,0,7,1,0]),flip:()=>{flipped=!f
 document.querySelectorAll('[data-c]').forEach(b=>b.onclick=run(async()=>{await CMD[b.dataset.c]();say('Erledigt')}));
 $('br').onchange=run(async()=>{await all([5,0,4,128,+$('br').value]);say(`Helligkeit ${$('br').value} %`)});
 
+/* ---------- Sprechen ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let spoken='',queue='',rec=null,listening=false,quick=0,stream=null,actx=null,lock=null;
+// Text in Häppchen teilen, die auf den Screen passen
+function chunks(t){
+  const c=ctxOf(8,8);c.font=$('font').value;const fits=s=>c.measureText(s).width<=W*16/H,out=[];let cur='';
+  for(let w of t.split(/\s+/).filter(Boolean)){
+    const a=cur?cur+' '+w:w;if(fits(a)){cur=a;continue}
+    if(cur)out.push(cur);
+    while(c.measureText(w).width>W*16/H*1.35){let n=w.length;while(n>1&&!fits(w.slice(0,n)+'-'))n--;out.push(w.slice(0,n)+'-');w=w.slice(n)}
+    cur=w}
+  if(cur)out.push(cur);return out}
+function makeSpeech(){
+  const t=spoken||'Sprich mit mir';
+  if($('ma').value==='scroll'){makeText(t,'auto',80);return}
+  const c=ctxOf(8,8);c.font=$('font').value;
+  const fs=chunks(t).map(s=>{makeText(s,'still',260,Math.min(1,W*16/H/(c.measureText(s).width+1)));return frames[0]});
+  frames=fs.length>1?[...fs,blank()]:fs;delay=[0,1400,1100,850,650,500][+$('mt').value]}
+async function flush(){
+  if(!queue)return;if(busy){setTimeout(flush,300);return}
+  spoken=queue;queue='';if(tab!=='mic')return;build();
+  if(!$('mauto').checked)return;
+  if(!online()){say('Erkannt. Zum Anzeigen oben verbinden');return}
+  await run(send)();if(queue)flush()}
+const heard=t=>{t=t.trim();if(!t)return;queue=(queue?queue+' ':'')+t;queue=queue.slice(-160);flush()};
+function meter(){ // Pegelanzeige für das gewählte Mikrofon
+  actx?.close();actx=new AudioContext();const an=actx.createAnalyser(),b=new Uint8Array(an.fftSize=1024),me=actx;actx.createMediaStreamSource(stream).connect(an);
+  const step=()=>{if(actx!==me)return;an.getByteTimeDomainData(b);let m=0;for(const x of b)m=Math.max(m,Math.abs(x-128));$('lvl').value=Math.min(100,m*1.6);requestAnimationFrame(step)};step()}
+function closeMic(){stream?.getTracks().forEach(t=>t.stop());stream=null;actx?.close();actx=null;$('lvl').value=0}
+async function openMic(){
+  closeMic();const id=$('mdev').value;
+  stream=await navigator.mediaDevices.getUserMedia({audio:id?{deviceId:{exact:id}}:true});
+  const l=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default');
+  $('mdev').replaceChildren(new Option('Automatisch (Handy entscheidet)',''),...l.map((d,i)=>new Option(d.label||'Mikrofon '+(i+1),d.deviceId)));
+  $('mdev').value=l.some(d=>d.deviceId===id)?id:'';meter();
+  $('mname').textContent='Aktiv: '+(stream.getAudioTracks()[0].label||'unbekanntes Mikrofon')}
+const micErr=e=>say(e.name==='NotAllowedError'?'Mikrofon ist gesperrt. In Chrome beim Schloss-Symbol erlauben.':e.name==='NotFoundError'||e.name==='OverconstrainedError'?'Dieses Mikrofon ist nicht erreichbar':'Mikrofonfehler: '+e.message);
+$('mtest').onclick=async()=>{if(stream){closeMic();$('mtest').textContent='Mikrofon testen';$('mname').textContent='';return}
+  stopTalk();try{await openMic();$('mtest').textContent='Test beenden'}catch(e){micErr(e)}};
+$('mdev').onchange=async()=>{if(listening){stopTalk();say('Mikrofon gewechselt, bitte neu starten')}if(stream)try{await openMic()}catch(e){micErr(e)}};
+function talkUI(){$('talk').textContent=listening?'Stopp':'Sprechen starten';$('talk').setAttribute('aria-pressed',listening)}
+function stopTalk(){if(!listening)return;listening=false;talkUI();try{rec?.stop()}catch{}lock?.release().catch(()=>{});lock=null;closeMic()}
+function listen(){
+  rec=new SR();rec.lang=$('mlang').value;rec.interimResults=true;rec.continuous=false;let last='',t0=Date.now(),fatal=false;
+  rec.onresult=e=>{last=[...e.results].map(r=>r[0].transcript).join(' ');$('mtxt').textContent=last};
+  rec.onerror=e=>{const m={'not-allowed':'Mikrofon ist gesperrt. In Chrome beim Schloss-Symbol erlauben.','service-not-allowed':'Spracherkennung ist auf diesem Gerät gesperrt','audio-capture':'Kein Mikrofon gefunden','network':'Spracherkennung braucht Internet','language-not-supported':'Diese Sprache wird nicht unterstützt'}[e.error];if(m){say(m);fatal=true}};
+  rec.onend=()=>{heard(last);quick=Date.now()-t0<700?quick+1:0;if(fatal||quick>5){if(!fatal)say('Spracherkennung startet nicht. Anderes Mikrofon wählen.');stopTalk()}else if(listening)setTimeout(()=>listening&&listen(),200)};
+  const tr=stream?.getAudioTracks()[0];
+  try{tr?rec.start(tr):rec.start()}catch(e){say('Spracherkennung startet nicht: '+e.message);stopTalk()}}
+$('talk').onclick=async()=>{
+  if(listening){stopTalk();return}
+  if(!SR){say('Dieser Browser hat keine Spracherkennung. Bitte Chrome nehmen.');return}
+  $('mtest').textContent='Mikrofon testen';
+  try{if($('mdev').value)await openMic();else closeMic()}catch(e){micErr(e);return}
+  quick=0;listening=true;talkUI();$('mtxt').textContent='Ich höre …';
+  navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{});listen()};
+$('mclr').onclick=run(async()=>{queue='';const f=blank();for(const l of live())await upload(l,await png(f),false,0,()=>{});say('Screen geleert')});
+for(const i of['ma','mt'])$(i).oninput=build;
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&listening){stopTalk();say('Pausiert, weil die App im Hintergrund war')}});
+
 /* ---------- Bedienung ---------- */
 $('cs').innerHTML=Array.from({length:9},(_,i)=>`<option value="${i}">Stil ${i+1}</option>`).join('');
 $('fxs').innerHTML=Object.keys(FX).map(k=>`<button data-f="${k}" aria-pressed="${k===fx}">${k}</button>`).join('');
@@ -349,7 +424,7 @@ async function loadLib(){
   }catch{libDone=false;$('gm').textContent='Die GIF-Liste ist gerade nicht erreichbar.'}
 }
 function show(t){tab=t;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
-  document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==t);const g=t==='ger';$('kl').hidden=g;$('kl').style.display=g?'none':'';$('send').parentNode.parentNode.hidden=g;if(!g)build();if(t==='fx')loadLib()}
+  document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==t);const g=t==='ger';$('kl').hidden=g||t==='mic';if(t!=='mic'){stopTalk();closeMic();$('mtest').textContent='Mikrofon testen'}$('send').parentNode.parentNode.hidden=g;if(!g)build();if(t==='fx')loadLib()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
 const saved=['txt','cm','font','tc','tb','mv','sp'];
 try{const o=JSON.parse(localStorage.funscreen||'{}');for(const k of saved)if(k in o)$(k).value=o[k]}catch{}
